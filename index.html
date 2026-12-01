@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HN Label Maker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700;900&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    min-height: 100%;
+    background: #eceef1;
+    font-family: 'Roboto', Arial, Helvetica, sans-serif;
+    color: #1a1a1a;
+  }
+  body {
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 48px 16px;
+  }
+
+  /* ---------- Card ---------- */
+  .card {
+    width: 100%;
+    max-width: 480px;
+    background: #fff;
+    border-radius: 14px;
+    padding: 28px;
+    box-shadow: 0 4px 24px rgba(0,0,0,.12);
+  }
+  .card h1 { font-size: 22px; font-weight: 700; }
+  .card .sub { font-size: 13.5px; color: #666; margin: 4px 0 22px; }
+  .view { display: none; }
+  .view.active { display: block; }
+
+  /* ---------- Menu ---------- */
+  .choice {
+    display: block;
+    width: 100%;
+    text-align: left;
+    background: #fff;
+    border: 1.5px solid #1a1a1a;
+    border-radius: 10px;
+    padding: 16px 18px;
+    margin-bottom: 12px;
+    cursor: pointer;
+    font-family: inherit;
+    color: inherit;
+  }
+  .choice:hover { background: #f4f4f4; }
+  .choice strong { display: block; font-size: 17px; font-weight: 700; }
+  .choice span { font-size: 13px; color: #666; }
+
+  /* ---------- Form ---------- */
+  .back {
+    background: none; border: 0; cursor: pointer;
+    font: 500 13.5px 'Roboto', Arial, sans-serif;
+    color: #555; margin-bottom: 14px; padding: 0;
+  }
+  .back:hover { color: #000; }
+  .field { margin-bottom: 16px; }
+  .field label {
+    display: block;
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: .6px;
+    text-transform: uppercase;
+    color: #555;
+    margin-bottom: 5px;
+  }
+  .field input {
+    width: 100%;
+    padding: 12px 14px;
+    font: 500 17px 'Roboto', Arial, sans-serif;
+    border: 1.5px solid #c4c7cc;
+    border-radius: 8px;
+    outline: none;
+    transition: border-color .15s;
+  }
+  .field input:focus { border-color: #1a1a1a; }
+  .field .opt { text-transform: none; letter-spacing: 0; color: #999; font-weight: 400; }
+  .field .note { font-size: 12px; color: #888; margin-top: 5px; }
+
+  .actions { display: flex; gap: 10px; margin-top: 24px; }
+  .btn {
+    flex: 1;
+    padding: 13px 16px;
+    font: 500 15px 'Roboto', Arial, sans-serif;
+    border-radius: 8px;
+    cursor: pointer;
+    border: 1.5px solid #1a1a1a;
+  }
+  .btn.primary { background: #1a1a1a; color: #fff; }
+  .btn.primary:hover { background: #333; }
+  .btn.secondary { background: #fff; color: #1a1a1a; }
+  .btn.secondary:hover { background: #f2f2f2; }
+  .btn:disabled { opacity: .5; cursor: wait; }
+  .status { font-size: 13px; color: #666; min-height: 18px; margin-top: 12px; text-align: center; }
+  .status.err { color: #b3261e; }
+
+  /* ---------- Preview modal ---------- */
+  .modal {
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,.6);
+    display: none;
+    align-items: center; justify-content: center;
+    padding: 20px;
+    z-index: 10;
+  }
+  .modal.open { display: flex; }
+  .modal-box {
+    width: min(960px, 100%);
+    height: min(92vh, 1100px);
+    background: #fff;
+    border-radius: 12px;
+    display: flex; flex-direction: column;
+    overflow: hidden;
+  }
+  .modal-bar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 16px;
+    border-bottom: 1px solid #e2e2e2;
+  }
+  .modal-bar strong { font-size: 15px; }
+  .modal-bar .btn { flex: none; padding: 8px 16px; }
+  .modal-bar .right { display: flex; gap: 8px; }
+  .modal iframe { flex: 1; width: 100%; border: 0; background: #888; }
+
+  /* ---------- Offscreen labels used for rendering (800 x 545 px) ---------- */
+  #render-zone { position: absolute; left: -10000px; top: 0; width: 800px; height: 545px; }
+  .label {
+    position: relative;
+    width: 800px;
+    height: 545px;
+    background: #fff;
+    color: #1a1a1a;
+  }
+  .frame {
+    position: absolute;
+    left: 21px; top: 21px;
+    width: 762px; height: 510px;
+    border: 5px solid #1a1a1a;
+    border-radius: 4px;
+  }
+  .title {
+    position: absolute;
+    left: 157px; top: 35px;
+    width: 486px; height: 86px;
+    border: 3px solid #1a1a1a;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 700;
+    font-size: 66px;
+    letter-spacing: 0.5px;
+    line-height: 1;
+    white-space: nowrap;
+  }
+  .title.wide { left: 100px; width: 600px; font-size: 58px; }
+  .rohs {
+    position: absolute;
+    left: 586px; top: 138px;
+    width: 170px; height: 70px;
+    background: #1a1a1a;
+    color: #fff;
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 500;
+    font-size: 38px;
+  }
+  .lbl {
+    position: absolute;
+    font-weight: 500;
+    font-size: 41px;
+    line-height: 1;
+    white-space: nowrap;
+  }
+  .val {
+    position: absolute;
+    height: 42px;
+    width: 205px;
+    text-align: center;
+    font-weight: 500;
+    font-size: 35px;
+    line-height: 42px;
+    border-bottom: 3px solid #6b6b6b;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .vf-l  { left: 58px;  top: 224px; }
+  .vf-v  { left: 131px; top: 224px; }
+  .wl-l  { left: 387px; top: 224px; }
+  .wl-v  { left: 466px; top: 224px; }
+  .iv-l  { left: 70px;  top: 306px; }
+  .iv-v  { left: 131px; top: 306px; }
+  .qty-l { left: 365px; top: 306px; }
+  .qty-v { left: 466px; top: 306px; }
+
+  /* Circuit wire: single big LENGTH field */
+  .len-l { left: 70px; top: 262px; font-size: 54px; }
+  .len-v {
+    left: 300px; top: 252px;
+    width: 440px; height: 66px;
+    font-size: 54px;
+    line-height: 66px;
+  }
+
+  .logo {
+    position: absolute;
+    left: 37px; top: 405px;
+    width: 133px; height: 107px;
+    background: #1a1a1a;
+    color: #fff;
+  }
+  .logo .hn {
+    position: absolute;
+    left: 0; right: 0; top: 6px;
+    text-align: center;
+    font-weight: 700;
+    font-size: 80px;
+    line-height: 1;
+    letter-spacing: -2px;
+    transform: scaleX(0.92);
+  }
+  .logo .el {
+    position: absolute;
+    left: 0; right: 0; bottom: 6px;
+    text-align: center;
+    font-weight: 400;
+    font-size: 13.5px;
+    letter-spacing: 0.4px;
+    line-height: 1;
+  }
+  .wa { position: absolute; left: 229px; top: 431px; width: 58px; height: 58px; }
+  .phone {
+    position: absolute;
+    left: 302px; top: 438px;
+    font-weight: 400;
+    font-size: 37px;
+    line-height: 44px;
+    letter-spacing: 1px;
+    white-space: nowrap;
+  }
+  .qc {
+    position: absolute;
+    left: 609px; top: 377px;
+    width: 137px; height: 130px;
+    border: 4px solid #1a1a1a;
+    border-radius: 50%;
+    overflow: hidden;
+  }
+  .qc div { position: absolute; left: 0; right: 0; text-align: center; font-weight: 400; line-height: 1; }
+  .qc .qc-t { top: 5px; font-size: 29px; }
+  .qc .qc-p {
+    top: 41px; height: 40px;
+    border-top: 3px solid #1a1a1a;
+    border-bottom: 3px solid #1a1a1a;
+    font-size: 31px;
+    line-height: 36px;
+  }
+  .qc .qc-n { top: 87px; font-size: 31px; }
+</style>
+</head>
+<body>
+
+<div class="card">
+
+  <!-- Menu -->
+  <div class="view active" id="view-menu">
+    <h1>HN Label Maker</h1>
+    <p class="sub">What kind of label do you want to make?</p>
+    <button class="choice" type="button" data-type="led">
+      <strong>LED Label</strong>
+      <span>HN LED LAMPS: VF, WL, IV, QTY</span>
+    </button>
+    <button class="choice" type="button" data-type="wire">
+      <strong>Circuit Wire Label</strong>
+      <span>HN CIRCUIT WIRE: length (e.g. 100 Yards)</span>
+    </button>
+  </div>
+
+  <!-- LED form -->
+  <div class="view" id="view-led">
+    <button class="back" type="button" data-back>&larr; Back to menu</button>
+    <h1>LED Label</h1>
+    <p class="sub">Enter the values, then preview or download an A4 sheet of 10 labels.</p>
+    <div class="field">
+      <label for="in-vf">VF</label>
+      <input id="in-vf" type="text" value="1.9 - 2" autocomplete="off">
+    </div>
+    <div class="field">
+      <label for="in-wl">WL</label>
+      <input id="in-wl" type="text" value="Red High" autocomplete="off">
+    </div>
+    <div class="field">
+      <label for="in-iv">IV <span class="opt">(optional)</span></label>
+      <input id="in-iv" type="text" value="" autocomplete="off">
+    </div>
+    <div class="field">
+      <label for="in-qty">QTY</label>
+      <input id="in-qty" type="text" value="1000pcs" autocomplete="off">
+    </div>
+  </div>
+
+  <!-- Circuit wire form -->
+  <div class="view" id="view-wire">
+    <button class="back" type="button" data-back>&larr; Back to menu</button>
+    <h1>Circuit Wire Label</h1>
+    <p class="sub">Enter the length, then preview or download an A4 sheet of 10 labels.</p>
+    <div class="field">
+      <label for="in-len">Length</label>
+      <input id="in-len" type="text" value="100 Yards" autocomplete="off">
+      <div class="note">Type anything, e.g. 100 Yards, 50 Meters, 200 ft.</div>
+    </div>
+  </div>
+
+  <!-- Shared buttons (hidden on the menu) -->
+  <div id="shared" style="display:none">
+    <div class="actions">
+      <button class="btn secondary" id="btn-preview" type="button">Preview PDF</button>
+      <button class="btn primary" id="btn-download" type="button">Download PDF</button>
+    </div>
+    <div class="status" id="status"></div>
+  </div>
+</div>
+
+<!-- Preview modal -->
+<div class="modal" id="modal">
+  <div class="modal-box">
+    <div class="modal-bar">
+      <strong>PDF preview (A4, 10 labels)</strong>
+      <div class="right">
+        <button class="btn primary" id="btn-modal-download" type="button">Download PDF</button>
+        <button class="btn secondary" id="btn-close" type="button">Close</button>
+      </div>
+    </div>
+    <iframe id="preview-frame" title="PDF preview"></iframe>
+  </div>
+</div>
+
+<!-- Offscreen labels (rendered to an image for the PDF) -->
+<div id="render-zone">
+
+  <!-- LED label -->
+  <div class="label" id="label-led" style="display:none">
+    <div class="frame"></div>
+    <div class="title">HN LED LAMPS</div>
+    <div class="rohs">RoHS</div>
+
+    <div class="lbl vf-l">VF:</div>
+    <div class="val vf-v" id="o-vf"></div>
+
+    <div class="lbl wl-l">WL:</div>
+    <div class="val wl-v" id="o-wl"></div>
+
+    <div class="lbl iv-l">IV:</div>
+    <div class="val iv-v" id="o-iv"></div>
+
+    <div class="lbl qty-l">QTY:</div>
+    <div class="val qty-v" id="o-qty"></div>
+
+    <div class="logo"><div class="hn">HN</div><div class="el">ELECTRONICS</div></div>
+    <img class="wa" alt="WhatsApp" width="58" height="58">
+    <div class="phone">078 663 7512</div>
+    <div class="qc"><div class="qc-t">QC</div><div class="qc-p">PASS</div><div class="qc-n">08</div></div>
+  </div>
+
+  <!-- Circuit wire label -->
+  <div class="label" id="label-wire" style="display:none">
+    <div class="frame"></div>
+    <div class="title wide">HN CIRCUIT WIRE</div>
+    <div class="rohs">RoHS</div>
+
+    <div class="lbl len-l">LENGTH:</div>
+    <div class="val len-v" id="o-len"></div>
+
+    <div class="logo"><div class="hn">HN</div><div class="el">ELECTRONICS</div></div>
+    <img class="wa" alt="WhatsApp" width="58" height="58">
+    <div class="phone">078 663 7512</div>
+    <div class="qc"><div class="qc-t">QC</div><div class="qc-p">PASS</div><div class="qc-n">08</div></div>
+  </div>
+</div>
+
+<script>
+  // A4 layout (mm): 2 columns x 5 rows, each label 80 x 54.5
+  const LABEL_W = 80, LABEL_H = 54.5, COL_GAP = 6;
+  const COUNT = 10, COLS = 2;
+  const X0 = (210 - (COLS * LABEL_W + (COLS - 1) * COL_GAP)) / 2;
+  const Y0 = (297 - (COUNT / COLS) * LABEL_H) / 2;
+
+  const $ = id => document.getElementById(id);
+
+  // WhatsApp icon: loaded as an image so it renders reliably into the PDF
+  const WA_SVG =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="232" height="232" viewBox="0 0 58 58">' +
+    '<path fill="#1a1a1a" d="M29 1C13.5 1 1 13 1 28c0 5 1.4 9.7 3.9 13.7L1 56l15-3.8C20 54.3 24.4 55.5 29 55.5 44.5 55.5 57 43.5 57 28.5S44.5 1 29 1z"/>' +
+    '<g transform="translate(14.5 14) scale(1.2)">' +
+    '<path fill="#ffffff" d="M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z"/>' +
+    '</g></svg>';
+  const waUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(WA_SVG);
+  const waReady = Promise.all(Array.from(document.querySelectorAll('img.wa')).map(img =>
+    new Promise(resolve => {
+      img.onload = img.onerror = () => resolve();
+      img.src = waUrl;
+    })
+  ));
+
+  const btnPreview = $('btn-preview'), btnDownload = $('btn-download'), btnModalDl = $('btn-modal-download');
+  const statusEl = $('status');
+  let previewUrl = null;
+  let currentType = null; // 'led' | 'wire'
+
+  // ---------- Menu / navigation ----------
+  function showView(name) {
+    ['menu', 'led', 'wire'].forEach(v => $('view-' + v).classList.toggle('active', v === name));
+    $('shared').style.display = name === 'menu' ? 'none' : 'block';
+    currentType = name === 'menu' ? null : name;
+    setStatus('');
+  }
+  document.querySelectorAll('.choice').forEach(b =>
+    b.addEventListener('click', () => showView(b.dataset.type)));
+  document.querySelectorAll('[data-back]').forEach(b =>
+    b.addEventListener('click', () => showView('menu')));
+
+  function setStatus(msg, isErr) {
+    statusEl.textContent = msg || '';
+    statusEl.className = 'status' + (isErr ? ' err' : '');
+  }
+  function setBusy(b) {
+    [btnPreview, btnDownload, btnModalDl].forEach(el => el.disabled = b);
+  }
+
+  function clean(s) {
+    return s.trim().replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '');
+  }
+  function fileName() {
+    const parts = currentType === 'wire'
+      ? ['HN-Circuit-Wire-labels', clean($('in-len').value)]
+      : ['HN-LED-labels', clean($('in-wl').value), clean($('in-qty').value)];
+    return parts.filter(Boolean).join('_') + '.pdf';
+  }
+
+  async function buildPdf() {
+    if (!window.html2canvas || !window.jspdf) {
+      throw new Error('PDF libraries failed to load. Check your internet connection and reload.');
+    }
+
+    // Fill the right label and show only that one
+    $('label-led').style.display  = currentType === 'led'  ? 'block' : 'none';
+    $('label-wire').style.display = currentType === 'wire' ? 'block' : 'none';
+    if (currentType === 'led') {
+      $('o-vf').textContent  = $('in-vf').value;
+      $('o-wl').textContent  = $('in-wl').value;
+      $('o-iv').textContent  = $('in-iv').value;
+      $('o-qty').textContent = $('in-qty').value;
+    } else {
+      $('o-len').textContent = $('in-len').value;
+    }
+
+    // Make sure the fonts and icon are ready before rendering
+    if (document.fonts) {
+      await Promise.all(['300 40px Roboto', '400 40px Roboto', '500 40px Roboto', '700 40px Roboto']
+        .map(f => document.fonts.load(f).catch(() => {})));
+      await document.fonts.ready;
+    }
+    await waReady;
+
+    const target = currentType === 'led' ? $('label-led') : $('label-wire');
+    const canvas = await html2canvas(target, {
+      scale: 3,
+      backgroundColor: '#ffffff',
+      useCORS: true,
+      logging: false
+    });
+    const img = canvas.toDataURL('image/png');
+
+    const { jsPDF } = window.jspdf;
+    const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
+    for (let i = 0; i < COUNT; i++) {
+      const col = i % COLS, row = Math.floor(i / COLS);
+      const x = X0 + col * (LABEL_W + COL_GAP);
+      const y = Y0 + row * LABEL_H;
+      pdf.addImage(img, 'PNG', x, y, LABEL_W, LABEL_H, 'label', 'FAST');
+    }
+    return pdf;
+  }
+
+  async function run(action) {
+    if (!currentType) return;
+    setBusy(true);
+    setStatus('Generating PDF…');
+    try {
+      const pdf = await buildPdf();
+      if (action === 'download') {
+        pdf.save(fileName());
+        setStatus('Downloaded.');
+      } else {
+        if (previewUrl) URL.revokeObjectURL(previewUrl);
+        previewUrl = URL.createObjectURL(pdf.output('blob'));
+        $('preview-frame').src = previewUrl;
+        $('modal').classList.add('open');
+        setStatus('');
+      }
+    } catch (e) {
+      console.error(e);
+      setStatus(e.message || 'Something went wrong generating the PDF.', true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  btnPreview.addEventListener('click', () => run('preview'));
+  btnDownload.addEventListener('click', () => run('download'));
+  btnModalDl.addEventListener('click', () => run('download'));
+
+  function closeModal() {
+    $('modal').classList.remove('open');
+    $('preview-frame').src = 'about:blank';
+    if (previewUrl) { URL.revokeObjectURL(previewUrl); previewUrl = null; }
+  }
+  $('btn-close').addEventListener('click', closeModal);
+  $('modal').addEventListener('click', e => { if (e.target === $('modal')) closeModal(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+</script>
+
+</body>
+</html>
