@@ -270,6 +270,7 @@
     font-size: 35px;
     line-height: 42px;
     border-bottom: 3px solid #6b6b6b;
+    padding: 0 8px;
     white-space: nowrap;
     overflow: hidden;
   }
@@ -550,13 +551,37 @@
 
   // Keep both the live preview and the offscreen label in sync with the form
   const inputs = { vf: $('in-vf'), wl: $('in-wl'), iv: $('in-iv'), qty: $('in-qty'), len: $('in-len') };
+  // Shrink the text until it fits its box (long values no longer get cut off)
+  const MIN_FONT = 14;
+  function fitText(el) {
+    el.style.fontSize = '';                       // back to the CSS size
+    if (!el.clientWidth) return;                  // hidden right now, fit it later
+    let size = parseFloat(getComputedStyle(el).fontSize);
+    // Measure the real text width (undoing any preview scaling) against the box minus padding
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const textW = () => {
+      const k = el.getBoundingClientRect().width / el.offsetWidth || 1;
+      return range.getBoundingClientRect().width / k;
+    };
+    const limit = el.clientWidth - 16;
+    while (textW() > limit && size > MIN_FONT) {
+      size -= 1;
+      el.style.fontSize = size + 'px';
+    }
+  }
+  function fitAll() {
+    document.querySelectorAll('.val[data-f]').forEach(fitText);
+  }
   function sync() {
     for (const key in inputs) {
       document.querySelectorAll('[data-f="' + key + '"]').forEach(el => { el.textContent = inputs[key].value; });
     }
+    fitAll();
   }
   Object.values(inputs).forEach(el => el.addEventListener('input', sync));
   sync();
+  if (document.fonts) document.fonts.ready.then(fitAll);
 
   const btnPreview = $('btn-preview'), btnDownload = $('btn-download'), btnModalDl = $('btn-modal-download');
   const statusEl = $('status');
@@ -580,7 +605,7 @@
       $('fields-wire').classList.toggle('active', name === 'wire');
       liveLabels.led.style.display  = name === 'led'  ? 'block' : 'none';
       liveLabels.wire.style.display = name === 'wire' ? 'block' : 'none';
-      requestAnimationFrame(fitLive);
+      requestAnimationFrame(() => { fitLive(); fitAll(); });
     }
     setStatus('');
     window.scrollTo({ top: 0 });
@@ -624,6 +649,7 @@
       await document.fonts.ready;
     }
     await waReady;
+    fitAll();   // re-fit now that the fonts are loaded and the label is visible
 
     const target = currentType === 'led' ? $('label-led') : $('label-wire');
     const canvas = await html2canvas(target, {
